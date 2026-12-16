@@ -1,0 +1,7 @@
+tools/.wot-local/
+dist/
+*.pyc
+__pycache__/
+*.jsonl
+*.log
+*.wotmod

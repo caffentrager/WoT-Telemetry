@@ -1,0 +1,313 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>궤도 · 전차 상황판</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1218;color:#ecf3f7;font:14px "Segoe UI","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1340px;margin:auto;padding:28px 4vw}header,.flex,footer,.head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}header{margin-bottom:26px}h1,h2{margin:0;letter-spacing:-.6px}h1{font-size:22px}h2{font-size:16px}small,footer,.muted{color:#94aab9;font-size:12px}b{color:#53e3c0}a{color:#a6c1ce;text-decoration:none;border-bottom:1px solid #476071;padding:4px}a:hover{color:white}.badge{background:#20313e;color:#b3c9d7;padding:7px 13px;border-radius:18px;font-weight:bold}.on{background:#163c35;color:#61edc5}.demo{background:#453523;color:#ffd38a}.cards,.grid{display:grid;gap:15px}.cards{grid-template-columns:1.5fr 1fr 1fr 1.5fr;margin-bottom:15px}.grid{grid-template-columns:1.08fr 1fr}.panel,.cards>div{background:#111e28;border:1px solid #243744;border-radius:15px;overflow:hidden}.cards>div{padding:18px 21px}.cards strong{display:block;font-size:clamp(17px,1.8vw,26px);margin-top:8px;overflow-wrap:anywhere}.head{padding:18px 20px;border-bottom:1px solid #223642}.scope{position:relative;background:radial-gradient(ellipse,#14303a,#0d1a24);padding:10px}canvas{width:100%;height:clamp(365px,53vh,580px);display:block}.empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;width:80%;padding:20px;background:#0b1720ec;border:1px solid #354e5e;border-radius:12px;line-height:1.9}.empty strong{font-size:17px}.legend{padding:14px 20px;display:flex;gap:17px;align-items:center;color:#afc4d1;font-size:12px}.legend span:last-child{margin-left:auto}.ally{color:#68c4ff}.enemy{color:#ff8c76}button{font:inherit;font-size:12px;color:#a6bfcd;background:transparent;border:1px solid transparent;padding:6px 10px;cursor:pointer;border-radius:6px}button[aria-pressed=true]{color:white;background:#284354;border-color:#3b5b6c}table{border-collapse:collapse;width:100%;text-align:right;font-size:13px}th,td{padding:13px 12px;border-bottom:1px solid #213441}th{color:#9db1bf;font-weight:normal;position:sticky;top:0;background:#172733;z-index:1}td:first-child,th:first-child{text-align:left;padding-left:18px}td:first-child{font-weight:bold}td:last-child,th:last-child{padding-right:18px}tbody tr:hover,.chosen{background:#213948}.scroll{max-height:calc(clamp(365px,53vh,580px) + 60px);overflow:auto}.none{text-align:center;color:#95adbc;padding:55px 0}footer{padding-top:19px;line-height:1.8}.brand{display:flex;align-items:center;gap:12px}.brand svg{color:#53e3c0}.brand small{letter-spacing:2px;font-size:10px}#pos{font:13px Consolas,monospace;color:#adc0d2}#age{min-width:65px} @media(max-width:920px){.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.cards>div{padding:14px}main{padding:18px 3vw}th,td{padding:11px 6px}.head{padding:14px}.scroll{max-height:460px}}
+</style>
+<main>
+<header><div class="brand"><svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2"><circle cx="20" cy="20" r="16"/><path d="M20 0v8M20 32v8M0 20h8M32 20h8M20 11l7 17-7-4-7 4z"/></svg><div><small>WOT TELEMETRY</small><h1>전차 상황판</h1></div></div><div class="flex"><span id="state" class="badge">연결 확인 중</span><small id="age"></small><a id="mode" href="/demo">데모 보기</a></div></header>
+<div class="cards"><div><small>내 전차</small><strong id="name">—</strong></div><div><small>내구도 · HP</small><strong id="hp">—</strong></div><div><small>속도 · km/h</small><strong id="speed">—</strong></div><div><small>표시 중인 차량 · 내 전차 제외</small><strong><span id="ally" class="ally">아군 —</span>　<span id="enemy" class="enemy">적군 —</span></strong></div></div>
+<div class="grid">
+<section class="panel"><div class="head"><div><button data-view="3">3D</button><button data-view="2">2D</button></div><div id="ranges"><button data-r="0">전장 전체</button><button data-r="250">250 m</button><button data-r="500">500 m</button></div></div>
+<div class="head" id="terrainBar" style="padding:8px 14px">
+<div><button id="relief">지형</button><button id="follow">선택 추적</button></div>
+<label style="cursor:pointer;color:#97dccd;font-size:12px">높이맵 열기 (.json + .bin)<input hidden id="files" type="file" multiple accept=".json,.bin"></label>
+<button id="unload">맵 닫기</button>
+<small id="groundInfo" style="width:100%;overflow-wrap:anywhere"></small><small id="mapError" role="alert"></small></div>
+<div class="scope"><canvas id="map" aria-label="전장 지도"></canvas><div class="empty" id="empty"><strong id="message"></strong><br><span class="muted" id="hint"></span></div></div>
+<div class="legend"><b>나</b><span class="ally">● 아군</span><span class="enemy">◆ 적군</span><span id="guide"></span></div></section>
+<section class="panel"><div class="head"><h2>전차 목록</h2><div id="filters"><button data-f="all">전체</button><button data-f="ally">아군</button><button data-f="enemy">적군</button></div></div>
+<div class="scroll"><table><thead><tr><th>전차</th><th>거리 m</th><th>HP</th><th>km/h</th><th>차체 °</th></tr></thead><tbody id="rows"></tbody></table><div class="none" id="none">표시할 전차가 없습니다</div></div></section></div>
+<section class="panel" style="margin-top:15px">
+<div class="head"><h2 id="detail">차량 상세</h2><button id="mine">내 전차 보기</button></div>
+<div class="flex" style="padding:16px 20px;line-height:1.8"><span id="bodyAngles"></span><span id="gunAngles"></span><span id="muzzles" style="white-space:pre-line"></span></div>
+</section>
+<footer><div id="pos">X —　Y —　Z —</div><span id="foot">읽기 전용 · 로컬 연결 · 5 Hz</span></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),demo=location.pathname==='/demo',canvas=$('map'),ctx=canvas.getContext('2d');
+let data={},range=0,filter='all',hover=null,signature='';
+const states={idle:'차고 대기',inactive:'내 전차 비활성',waiting:'전차 준비 중',observer:'관전 중',unavailable:'데이터 대기',offline:'클라이언트 종료',stale:'데이터 갱신 중단',battle:'실시간',error:'서버 연결 끊김'};
+const num=(x,n=0)=>Number.isFinite(x)?x.toFixed(n):'—';
+if(demo){$('mode').textContent='실시간으로 돌아가기';$('mode').href='/';$('foot').textContent='모의 데이터 · 실제 게임과 연결되지 않음'}
+const groundCells=new Map();
+let terrain=null, relief=true, follow=false;
+function hill(x,z){
+ return 24*Math.sin(x/109)*Math.cos(z/145)+12*Math.sin((x+z)/65)+5*Math.sin(z/32);
+}
+let battleKey=null;
+function measure(){
+ if(data.battle_key&&battleKey!==data.battle_key){
+   battleKey=data.battle_key;groundCells.clear();selected=null;hover=null;
+ }
+ if(!data.vehicle){groundCells.clear();return}
+ if(demo)return;
+ for(const v of [data.vehicle,...data.others]){
+   const [x,y,z]=v.position;
+   groundCells.set(Math.round(x/12)+','+Math.round(z/12),y);
+ }
+}
+function height(x,z){
+ if(terrain){
+   const {cols,rows,step,originX,originZ,values}=terrain;
+   const i=Math.round((x-originX)/step),j=Math.round((z-originZ)/step);
+   if(i<0||j<0||i>=cols||j>=rows)return;
+   const y=values[j*cols+i];
+   return Number.isFinite(y)&&Math.abs(y)<10000?y:undefined;
+ }
+ if(demo)return hill(x,z);
+ return groundCells.get(Math.round(x/12)+','+Math.round(z/12));
+}
+$('files').onchange=async e=>{
+ try{
+   const files=[...e.target.files];
+   if(files.length!==2)throw Error();
+   const meta=files.find(f=>/\.json$/i.test(f.name)),bin=files.find(f=>/\.bin$/i.test(f.name));
+   if(!meta||!bin||meta.size>1048576||bin.size>67108864||meta.name.slice(0,-5)!==bin.name.slice(0,-4))throw Error();
+   const m=JSON.parse(await meta.text());
+   if(![m.cols,m.rows].every(n=>Number.isInteger(n)&&n>1)||![m.step,m.originX,m.originZ].every(Number.isFinite)||m.step<=0||m.cols*m.rows*4!==bin.size)throw Error();
+   terrain={...m,values:new Float32Array(await bin.arrayBuffer()),label:meta.name.slice(0,-5)};
+   relief=true;spatial=true;$('mapError').textContent='';render();
+ }catch{$('mapError').textContent='같은 이름의 높이맵 .json과 .bin을 함께 선택하세요.'}
+ e.target.value='';
+};
+$('unload').onclick=()=>{terrain=null;render()};
+$('relief').onclick=()=>{relief=!relief;render()};
+$('follow').onclick=()=>{follow=!follow;range=follow?500:0;zoom=1;render()};
+function frame(){
+ const target=(spatial&&follow&&data.others?.find(v=>v.id===selected))||data.vehicle;
+ const [x,y,z]=target?.position||[0,0,0];
+ const fallback=terrain&&!demo?[terrain.originX,terrain.originZ,terrain.originX+(terrain.cols-1)*terrain.step,terrain.originZ+(terrain.rows-1)*terrain.step]:[-500,-500,500,500];
+ const [l,b,r,t]=data.map_bounds||fallback;
+ const size=range||(spatial&&follow?500:0);
+ const left=size?x-size/2:l,right=size?x+size/2:r;
+ const bottom=size?z-size/2:b,top=size?z+size/2:t;
+ const bounds=[Math.max(l,left),Math.max(b,bottom),Math.min(r,right),Math.min(t,top)];
+ return {position:[(left+right)/2,y,(bottom+top)/2],width:right-left,depth:top-bottom,bounds,
+   contains:([u,_,v])=>u>=bounds[0]&&u<=bounds[2]&&v>=bounds[1]&&v<=bounds[3]};
+}
+function landscape(c,project,scale,view,path){
+ const [ox,oy,oz]=view.position;
+ const [l,b,r,t]=view.bounds;
+ const step=terrain||demo?Math.max(view.width,view.depth)/64:12;
+ const tiles=[];
+ function at(x,y,z){return project((x-ox)*scale,(y-oy)*scale,(z-oz)*scale)}
+ function tile(x,z){
+   if(x<l||x>r||z<b||z>t)return;
+   const y=height(x,z);
+   if(!Number.isFinite(y))return;
+   const half=step*.5;
+   const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{
+     const a=Math.max(l,Math.min(r,x+i*half)),b=Math.max(view.bounds[1],Math.min(t,z+j*half));
+     return at(a,terrain||demo?height(a,b)??y:y,b);
+   });
+   const light=Math.max(16,Math.min(48,28+0.13*(y-oy)+
+      17*((height(x-step,z)??y)-(height(x+step,z)??y)+(height(x,z+step)??y)-(height(x,z-step)??y))/step));
+   tiles.push({corners,depth:at(x,y,z)[2],color:'hsl('+Math.round(159-Math.max(-30,Math.min(40,y-oy)))+' 29% '+Math.round(light)+'%)'});
+ }
+ if(terrain||demo){
+   const nx=Math.ceil((r-l)/step),nz=Math.ceil((t-b)/step);
+   for(let i=0;i<nx;i++)for(let j=0;j<nz;j++)tile(Math.min(r,l+(i+.5)*step),Math.min(t,b+(j+.5)*step));
+ }else for(const key of groundCells.keys()){
+   const [i,j]=key.split(',').map(Number);tile(i*step,j*step);
+ }
+ c.save();c.lineWidth=.8;
+ for(const t of tiles.sort((a,b)=>b.depth-a.depth)){
+   path(t.corners,t.color,true);c.closePath();c.strokeStyle=t.color;c.stroke();
+ }
+ c.restore();
+ return tiles.length;
+}
+
+function drawScene(c,w,h){
+ const s=Math.sin(angle),co=Math.cos(angle),sn=Math.sin(tilt),cs=Math.cos(tilt);
+ const center=frame(),[ox,,oz]=center.position;
+ const dx=Math.abs(co)*center.width+Math.abs(s)*center.depth;
+ const dz=Math.abs(s)*center.width+Math.abs(co)*center.depth;
+ const scale=Math.min((w-54)/dx,(h-72)/(sn*dz))*zoom;
+ // Orthographic camera. Third component is depth along the viewing axis.
+ function project(x,y,z){
+   const forward=x*s+z*co;
+   return [x*co-z*s,-forward*sn-y*cs,forward*cs-y*sn];
+ }
+ function path(points,color,fill=false){
+   c.beginPath();
+   for(const [x,y] of points)c.lineTo(x,y);
+   if(fill){c.fillStyle=color;c.fill()}else{c.strokeStyle=color;c.stroke()}
+ }
+ c.font='12px Segoe UI';c.textAlign='center';
+ const [l,b,r,t]=center.bounds;
+ const ground=(x,z)=>project((x-ox)*scale,0,(z-oz)*scale);
+ const outline=[ground(l,b),ground(r,b),ground(r,t),ground(l,t),ground(l,b)];
+ path(outline,'#122c35',true);
+ for(let i=1;i<10;i++){
+   const x=l+(r-l)*i/10,z=b+(t-b)*i/10;
+   path([ground(x,b),ground(x,t)],'#2b4855');
+   path([ground(l,z),ground(r,z)],'#2b4855');
+ }
+ const count=relief&&(data.vehicle||terrain)?landscape(c,project,scale,center,path):0;
+ $('groundInfo').textContent=!relief?'지형 꺼짐':(terrain?terrain.label+' · 수동 선택':demo?'데모용 예시 지형':'차량 고도 기반 추정 · 빈 격자는 미관측')+(count?' · '+count+'칸':' · 표시 범위 내 자료 없음');
+ $('follow').setAttribute('aria-pressed',String(follow));
+ $('relief').setAttribute('aria-pressed',String(relief));
+ $('unload').hidden=!terrain;
+ path(outline,'#91b6ba');
+ c.fillStyle='#b1ccd5';
+ const north=ground((l+r)/2,t);
+ c.fillText('+Z',north[0]+s*16,north[1]-co*16+4);
+ if(!data.vehicle)return;
+ const own=data.vehicle,faces=[],labels=[];
+ for(const v of [own,...data.others]){
+   if(v!==own&&filter!=='all'&&filter!==v.side)continue;
+   const [x,y,z]=v.position.map((n,i)=>(n-center.position[i])*scale);
+   if(!center.contains(v.position))continue;
+   const ground=relief?height(v.position[0],v.position[2]):undefined;
+   const base=project(x,Number.isFinite(ground)?(ground-center.position[1])*scale:0,z),p=project(x,y,z);
+   const color=v===own?'#53e3c0':v.side==='ally'?'#68c4ff':'#ff8c76';
+   c.beginPath();c.ellipse(base[0],base[1],11,11*sn,0,0,2*Math.PI);
+   c.fillStyle='#07131b99';c.fill();
+   if(Math.abs(base[1]-p[1])>2){c.setLineDash([3,3]);path([base,p],color);c.setLineDash([])}
+   const a=(v.yaw_deg||0)*Math.PI/180,sa=Math.sin(a),ca=Math.cos(a);
+   const axes=v.body_axes;
+   const [right,up,front]=axes?.length===3&&axes.every(Boolean)?axes:[[ca,0,-sa],[0,1,0],[sa,0,ca]];
+   const local=(u,b,f)=>right.map((r,i)=>r*u+up[i]*b+front[i]*f);
+   const world=q=>project(x+q[0],y+q[1],z+q[2]);
+   const point=(u,b,f)=>world(local(u,b,f));
+   function box(width,bottom,top,back,front,paint,point){
+     const verts=[bottom,top].flatMap(b=>[point(-width,b,back),point(width,b,back),point(width,b,front),point(-width,b,front)]);
+     const sides=[[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]];
+     sides.forEach((ids,i)=>{
+       const vs=ids.map(j=>verts[j]);
+       faces.push({vs,depth:vs.reduce((sum,q)=>sum+q[2],0)/4,paint,shade:[0,.28,.48,.28,.48][i]});
+     });
+   }
+   box(7,0,5,-10,10,color,point);
+   const t=v.turret_yaw_deg*Math.PI/180,ct=Math.cos(t),st=Math.sin(t);
+   const turret=(u,b,f)=>point(u*ct+f*st,b,f*ct-u*st);
+   if(Number.isFinite(v.turret_yaw_deg))box(4.5,5,10,-5,6,color,turret);
+   const dirs=v.muzzle_directions||[];
+   const pitch=v.gun_pitch_deg*Math.PI/180;
+   const fallback=Number.isFinite(v.turret_yaw_deg)&&Number.isFinite(v.gun_pitch_deg)
+      ?local(st*Math.cos(pitch),Math.sin(pitch),ct*Math.cos(pitch)):null;
+   const barrels=dirs.some(Boolean)?dirs:[fallback];
+   barrels.forEach((dir,i)=>{
+     if(!dir)return;
+     const origin=local((i-(barrels.length-1)/2)*3*ct,8,-(i-(barrels.length-1)/2)*3*st);
+     const end=world(origin.map((n,k)=>n+dir[k]*23));
+     const start=world(origin);
+     faces.push({depth:(start[2]+end[2])/2,barrel:[start,end],paint:color});
+   });
+   if(Number.isFinite(v.yaw_deg))path([point(-5,1,13),point(0,1,20),point(5,1,13)],color,true);
+   if(v===own||(hover??selected)===v.id)labels.push({p,color,text:v===own?'나':(v.name||'#'+v.id)+' · ΔY '+num(v.position[1]-own.position[1],1)+' m'});
+ }
+ for(const f of faces.sort((a,b)=>b.depth-a.depth)){
+   if(f.barrel){
+     c.save();c.lineCap='round';c.lineWidth=4;path(f.barrel,'#081820');
+     c.lineWidth=2;path(f.barrel,f.paint);
+     c.beginPath();c.arc(f.barrel[1][0],f.barrel[1][1],2.4,0,2*Math.PI);
+     c.fillStyle='#fff';c.fill();c.restore();continue;
+   }
+   path(f.vs,f.paint,true);path(f.vs,'rgba(0,18,31,'+f.shade+')',true);
+ }
+ for(const {p,color,text} of labels){
+   const width=c.measureText(text).width+14;
+   c.fillStyle='#07131beb';c.fillRect(p[0]-width/2,p[1]-40,width,20);
+   c.fillStyle=color;c.fillText(text,p[0],p[1]-26);
+ }
+}
+let spatial=true,angle=0,tilt=.72,zoom=1,drag=null;
+canvas.onpointerdown=e=>{
+ if(!spatial)return;
+ canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,angle,tilt];
+};
+canvas.onpointermove=e=>{
+ if(!drag||!spatial)return;
+ angle=drag[2]+(e.clientX-drag[0])*.009;
+ tilt=Math.max(.22,Math.min(1.53,drag[3]+(e.clientY-drag[1])*.007));draw();
+};
+canvas.onlostpointercapture=()=>drag=null;
+canvas.addEventListener('wheel',e=>{
+ if(!spatial)return;
+ e.preventDefault();zoom=Math.max(.6,Math.min(4,zoom*Math.exp(-e.deltaY*.001)));details();draw();
+},{passive:false});
+canvas.ondblclick=()=>{angle=0;tilt=.72;zoom=1;draw()};
+
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=window.devicePixelRatio||1;
+ if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)}
+ const c=ctx,R=Math.min(w,h)/2-26;c.setTransform(d,0,0,d,w*d/2,h*d/2);c.clearRect(-w/2,-h/2,w,h);
+ if(R<=0)return; if(spatial)return drawScene(c,w,h);
+ c.strokeStyle='#35525f';c.fillStyle='#91abba';c.font='11px Consolas';c.textAlign='center';
+ const view=frame(),[x,,z]=view.position,[l,bottom,r,top]=view.bounds;
+ const scale=Math.min((w-50)/view.width,(h-50)/view.depth);
+ const left=(l-x)*scale,upper=(z-top)*scale,dx=(r-l)*scale,dz=(top-bottom)*scale;
+ c.strokeRect(left,upper,dx,dz);
+ for(let i=0;i<10;i++){
+   const u=left+i*dx/10,v=upper+i*dz/10;
+   c.fillText(i+1,u+dx/20,upper-8);
+   c.fillText('ABCDEFGHJK'[i],left-12,v+dz/20+4);
+   c.beginPath();c.moveTo(u,upper);c.lineTo(u,upper+dz);c.moveTo(left,v);c.lineTo(left+dx,v);c.stroke();
+ }
+ if(!data.vehicle)return;
+ for(const v of data.others){
+ if(filter!=='all'&&v.side!==filter)continue;
+ if(!view.contains(v.position))continue;let a=(v.position[0]-x)*scale,b=(z-v.position[2])*scale;
+ c.save();c.translate(a,b);c.fillStyle=v.side==='ally'?'#68c4ff':'#ff8c76';
+ c.beginPath();if(v.side==='ally')c.arc(0,0,5,0,Math.PI*2);else{c.moveTo(0,-7);c.lineTo(7,0);c.lineTo(0,7);c.lineTo(-7,0);c.closePath()}c.fill();
+ if((hover??selected)===v.id){c.strokeStyle='white';c.beginPath();c.arc(0,0,12,0,Math.PI*2);c.stroke();c.fillStyle='white';c.fillText(v.name||'#'+v.id,0,b<0?26:-17)}c.restore()}
+ c.save();c.translate((data.vehicle.position[0]-x)*scale,(z-data.vehicle.position[2])*scale);c.rotate(data.vehicle.yaw_deg*Math.PI/180);c.fillStyle='#53e3c0';c.beginPath();c.moveTo(0,-12);c.lineTo(8,9);c.lineTo(0,5);c.lineTo(-8,9);c.closePath();c.fill();c.restore()
+}
+let selected=null;
+function details(){
+ const t=data.others?.find(v=>v.id===selected);
+ if(!t)selected=null;
+ const v=t||data.vehicle;
+ $('detail').textContent=t?(t.name||'전차')+' #'+t.id:'내 전차 상세';
+ const deg=x=>Number.isFinite(x)?num(x,1)+'°':'—';
+ $('bodyAngles').textContent='차체 상하 '+deg(v?.pitch_deg)+' · 좌우 기울기 '+deg(v?.roll_deg);
+ $('gunAngles').textContent='포탑 회전 '+deg(v?.turret_yaw_deg)+' · 포신 상하 '+deg(v?.gun_pitch_deg);
+ const points=v?.muzzle_positions||[];
+ $('muzzles').textContent='포구 XYZ (m)  '+(points.length?points.map((p,i)=>(points.length?'#'+(i+1)+'  ':'')+(p?p.map(n=>num(n,2)).join(' / '):'—')).join('\n'):'—');
+ for(const row of $('rows').rows)row.classList.toggle('chosen',+row.dataset.id===selected);
+}
+$('rows').style.cursor='pointer';
+$('rows').onclick=e=>{const row=e.target.closest('tr');if(row){selected=+row.dataset.id;details();draw()}};
+$('mine').onclick=()=>{selected=null;details();draw()};
+function render(){
+ if(terrain&&data.map_name&&(terrain.map||terrain.label)!==data.map_name){
+   terrain=null;
+   $('mapError').textContent='현재 전장과 다른 높이맵을 닫았습니다.';
+ }
+ if(!demo)$('foot').textContent=[data.map_name,data.map_bounds&&((data.map_bounds[2]-data.map_bounds[0])+' × '+(data.map_bounds[3]-data.map_bounds[1])+' m'),data.mod_version&&'v'+data.mod_version,'로컬 · 5 Hz'].filter(Boolean).join(' · ');
+ $('terrainBar').style.display=spatial?'flex':'none';
+ canvas.style.touchAction=spatial?'none':'auto';
+ canvas.style.cursor=spatial?'grab':'default';
+ $('guide').textContent=spatial?'▲ 차체 · 흰 점 포구 · 드래그 회전':'위쪽 +Z · 오른쪽 +X';
+ const v=data.vehicle,all=data.others||[],label=states[data.state]||'연결 확인 중';
+ $('state').textContent=demo?'데모 · 모의 데이터':label;$('state').className='badge '+(demo?'demo':v?'on':'');
+ $('age').textContent=Number.isFinite(data.age_ms)?data.age_ms+' ms 전':'';
+ $('empty').hidden=!!v||!!(spatial&&terrain&&relief);$('message').textContent=label;
+ $('hint').textContent=data.state==='error'?'로컬 서버 실행 상태를 확인하세요.':data.state==='stale'?'2초 이상 지난 위치는 표시하지 않습니다.':'게임을 재시작한 뒤 내 전차로 전투에 들어가면 표시됩니다.';
+ $('name').textContent=v?(v.name||'내 전차'):'—';$('hp').textContent=num(v?.hp);$('speed').textContent=num(v?.speed_kmh,1);
+ $('pos').textContent=['X','Y','Z'].map((k,i)=>k+' '+num(v?.position[i],1)).join('　')+'　방향 '+num(v?.yaw_deg)+'°';
+ for(const k of ['ally','enemy'])$(k).textContent=(k==='ally'?'아군 ':'적군 ')+(v?all.filter(t=>t.side===k).length:'—');
+ const rows=all.filter(t=>filter==='all'||t.side===filter);$('none').hidden=!!rows.length;
+ const sig=JSON.stringify(rows.map(t=>[t.id,t.side,t.name,num(t.distance_m),t.hp,num(t.speed_kmh,1),num(t.yaw_deg)]));
+ if(sig!==signature){signature=sig;$('rows').replaceChildren();for(const t of rows){const tr=$('rows').insertRow();tr.dataset.id=t.id;
+ for(const x of [(t.side==='ally'?'● ':'◆ ')+(t.name||'#'+t.id),num(t.distance_m),num(t.hp),num(t.speed_kmh,1),num(t.yaw_deg)])tr.insertCell().textContent=x;
+ tr.cells[0].className=t.side;tr.classList.toggle('chosen',hover===t.id)}}
+ document.querySelectorAll('button[data-view],button[data-r],button[data-f]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===(spatial?"3":"2")||b.dataset.f===filter||+b.dataset.r===range)));details();draw()
+}
+$('rows').onmouseover=e=>{const row=e.target.closest('tr');if(row){hover=+row.dataset.id;draw()}};
+$('rows').onmouseleave=()=>{hover=null;draw()};
+document.querySelectorAll('button[data-view],button[data-r],button[data-f]').forEach(b=>b.onclick=()=>{if(b.dataset.view)spatial=b.dataset.view==="3";else if(b.dataset.f)filter=b.dataset.f;else {range=+b.dataset.r;follow=false;zoom=1}hover=null;selected=null;render()});
+window.addEventListener('resize',draw);
+function sample(){
+ const t=performance.now()/1000;
+ return {state:'battle',vehicle:{name:'Centurion I',hp:1080,speed_kmh:19.5,yaw_deg:30,position:[0,0,0],pitch_deg:2,roll_deg:-3,turret_yaw_deg:65*Math.sin(t),gun_pitch_deg:4,muzzle_positions:[[4,2,5]]},others:['Panther','T-44','IS-3','Tiger II','Comet','B-C 12 t','KV-4','T32'].map((name,i)=>{
+ const a=i*2.4+t*.025,r=70+52*i;return {id:i,side:i%3?'enemy':'ally',name,pitch_deg:i,roll_deg:-i,turret_yaw_deg:50*Math.sin(t+i),gun_pitch_deg:2,muzzle_positions:[[r*Math.cos(a)-5*Math.sin(a),hill(r*Math.cos(a),r*Math.sin(a))+2,r*Math.sin(a)+5*Math.cos(a)]],position:[r*Math.cos(a),hill(r*Math.cos(a),r*Math.sin(a)),r*Math.sin(a)],hp:850+i*47,speed_kmh:r*.09,distance_m:Math.hypot(r,hill(r*Math.cos(a),r*Math.sin(a))),yaw_deg:Math.round(-a*180/Math.PI)%360}})}
+}
+async function refresh(){const start=performance.now();try{if(demo)data=sample();else{const r=await fetch('/status',{cache:'no-store',signal:AbortSignal.timeout(1400)});if(!r.ok)throw Error();data=await r.json()}}catch{data={state:'error'}}measure();render();setTimeout(refresh,Math.max(10,200-performance.now()+start))}
+refresh()
+</script></html>
+
+
+

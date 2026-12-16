@@ -1,0 +1,6 @@
+<root>
+  <id>local.telemetry</id>
+  <version>{{VERSION}}</version>
+  <name>telemetry</name>
+  <description>Read-only local vehicle status</description>
+</root>
